@@ -75,7 +75,8 @@ describe('hook command through a real shell (default shell: cmd.exe on Windows, 
 
 const hasSh = spawnSync('sh', ['-c', 'exit 0']).status === 0;
 describe.skipIf(!hasSh)('the Linux and macOS command in sh, with node not on the PATH', () => {
-  const command = hookCommand('/ext/dist/hook.js', 'Stop', 'linux');
+  // Without the folders outside the home folder: a real Node.js there would be found instead of the test's own.
+  const command = hookCommand('/ext/dist/hook.js', 'Stop', 'linux').replace(' /opt/homebrew/bin /usr/local/bin', '');
   const run = (home: string) =>
     spawnSync('sh', ['-c', `PATH=/nonexistent; ${command}`], { input: 'in', encoding: 'utf8', env: { ...process.env, HOME: home } });
   const fakeNode = (dir: string, says: string): void => {
@@ -93,6 +94,7 @@ describe.skipIf(!hasSh)('the Linux and macOS command in sh, with node not on the
   });
 
   test('the hook path can still be read from the command', () => {
+    expect(command).not.toContain('/usr/local');
     expect(hookPathOf(command)).toBe('/ext/dist/hook.js');
   });
 });
