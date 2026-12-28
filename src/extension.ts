@@ -42,16 +42,18 @@ function folderEnabled(folder: vscode.WorkspaceFolder): boolean {
 }
 
 /**
- * Keeps the `claudeReview.enabled` context key (welcome view button) in sync with settings. Returns the update: on Linux
+ * Keeps the `claudeReview.enabled` context key (welcome view button) and the views in sync with settings. Returns the update: on Linux
  * the watcher can miss a file made in the same moment as its folder, so Enable and Disable call it too.
  */
-function trackEnabled(ctx: vscode.ExtensionContext): () => void {
-  const update = () =>
+function trackEnabled(ctx: vscode.ExtensionContext, changed: () => void): () => void {
+  const update = () => {
     void vscode.commands.executeCommand(
       'setContext',
       'claudeReview.enabled',
       (vscode.workspace.workspaceFolders ?? []).some(folderEnabled),
     );
+    changed();
+  };
   const watcher = vscode.workspace.createFileSystemWatcher('**/.claude/settings.local.json');
   ctx.subscriptions.push(
     watcher,
@@ -150,7 +152,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     const stores = new StoreSet(vscodeIO, out);
     liveStores = stores;
     const history = new HistoryFeed(stores, (line) => out.appendLine(line));
-    const tree = new ReviewTreeProvider(stores, history);
+    const tree = new ReviewTreeProvider(stores, history, folderEnabled);
     const decorations = new ReviewDecorationProvider(stores);
     const statusBar = new ReviewStatusBar(stores);
     const baselines = new BaselineContentProvider(stores);
@@ -165,7 +167,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       undo: keyFor(bindings, 'claudeReview.rejectHunk', mac),
       next: keyFor(bindings, 'claudeReview.nextHunk', mac),
       prev: keyFor(bindings, 'claudeReview.prevHunk', mac),
-    }, (line) => out.appendLine(line));
+    }, (line) => out.appendLine(line), folderEnabled);
     const lifecycle = new Lifecycle(stores, statusBar);
     const notices = new NoticeWatcher(stores, statusBar, ctx.globalState, out);
     liveNotices = notices;
@@ -204,7 +206,10 @@ export function activate(ctx: vscode.ExtensionContext) {
       liveNotices?.reset(f); // before resetFolder (done by the command): its change event makes the notice watcher watch the new folder
       writeHookConfig([f]);
     });
-    updateEnabled = trackEnabled(ctx);
+    updateEnabled = trackEnabled(ctx, () => {
+      tree.refresh();
+      overview.refresh();
+    });
     syncHookConfig(ctx);
     void runPruneIfDue(ctx.globalState, out);
     // Test-only API.

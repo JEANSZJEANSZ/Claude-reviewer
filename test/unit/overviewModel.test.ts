@@ -201,6 +201,21 @@ describe('overview history', () => {
     expect(out).not.toContain('class="promptline"');
   });
 
+  it('names only the off folders that matter: all are off, or the folder has history', () => {
+    const build = (a: boolean, b: boolean, entries = [past('t1')]) =>
+      buildOverviewModel(false, [], true, [{ ...folder(entries), off: a }, { ...folder([], false, 'file:///b', 'b'), off: b }], NOW).off;
+    expect(build(false, false)).toEqual([]);
+    expect(build(false, true)).toEqual([]);
+    expect(build(true, false)).toEqual(['ws']);
+    expect(build(true, true, [])).toEqual(['ws', 'b']);
+  });
+
+  it('keeps the pending files under the off message, and escapes the folder name', () => {
+    const out = html([{ ...folder([], false, 'file:///ws', '<b>'), off: true } as never]);
+    expect(out).toContain('Claude Reviewer is off in &lt;b&gt;.');
+    expect(out).toContain('<section class="file"');
+  });
+
   it('has no History section for a folder without history', () => {
     expect(html([folder([])])).not.toContain('<details class="history"');
   });

@@ -63,7 +63,7 @@ suite('install', () => {
       const always = ['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'Stop', 'UserPromptSubmit'];
       assert.deepStrictEqual(events, (events.includes('Interrupt') ? [...always, ...turnEnd] : always).sort());
       assert.ok(JSON.stringify(s).includes('--claude-review'));
-      assert.ok(Object.values<any>(s.hooks).every((g) => g[0].hooks[0].command.startsWith('node -e ')), 'the tolerant loader command');
+      assert.ok(Object.values<any>(s.hooks).every((g) => g[0].hooks[0].command.includes(' -e "var f=')), 'the tolerant loader command');
       for (const ev of Object.keys(s.hooks)) {
         assert.strictEqual(s.hooks[ev].length, 1);
         assert.ok(s.hooks[ev][0].hooks[0].command.includes(`--claude-review ${ev}`));

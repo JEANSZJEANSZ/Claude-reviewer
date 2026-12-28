@@ -367,13 +367,13 @@ suite('hunk review', () => {
       await waitFor(() => activeLine() === 0);
     });
 
-    test('accept the last change anywhere -> overview tab is active and says all reviewed', async () => {
+    test('accept the last change anywhere -> overview tab is active and says nothing is pending', async () => {
       await simulateClaude({ modify: 'a.txt', from: '1\n2\n', to: 'X\n2\n' });
       await reviewAt('a.txt', 0);
       await resolveHunk('accept', 'a.txt', 0);
       await waitFor(overviewActive);
       const api = await testApi();
-      await waitFor(() => !!api.overview.html()?.includes('All changes reviewed.'));
+      await waitFor(() => !!api.overview.html()?.includes('No pending changes.'));
     });
 
     test('acceptFile from the overview tab -> next pending file opens', async () => {

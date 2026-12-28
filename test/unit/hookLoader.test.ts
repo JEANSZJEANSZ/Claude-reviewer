@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { hookPathOf } from '../../src/install/removeAll';
 import { hookCommand, LOADER } from '../../src/install/settings';
 
 let tmp: string;
@@ -69,6 +70,30 @@ describe('hook command through a real shell (default shell: cmd.exe on Windows, 
     const gone = run(hookCommand(path.join(tmp, name, 'nope', 'hook.js'), 'PreToolUse'), out);
     expect(gone.status).toBe(0);
     expect(gone.stderr).toBe('');
+  });
+});
+
+const hasSh = spawnSync('sh', ['-c', 'exit 0']).status === 0;
+describe.skipIf(!hasSh)('the Linux and macOS command in sh, with node not on the PATH', () => {
+  const command = hookCommand('/ext/dist/hook.js', 'Stop', 'linux');
+  const run = (home: string) =>
+    spawnSync('sh', ['-c', `PATH=/nonexistent; ${command}`], { input: 'in', encoding: 'utf8', env: { ...process.env, HOME: home } });
+  const fakeNode = (dir: string, says: string): void => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'node'), `#!/bin/sh\nread -r x\necho "${says} $x $4 $5"\nexit 3\n`, { mode: 0o755 });
+  };
+
+  test.each([['.local/node/bin'], ['.nvm/versions/node/v20.1.0/bin'], ['.volta/bin']])('finds it in ~/%s, also with a space in the home folder', (dir) => {
+    const home = path.join(tmp, 'my home');
+    fakeNode(path.join(home, dir), 'found');
+    const r = run(home);
+    expect(r.stderr).toBe('');
+    expect(r.stdout.trim()).toBe('found in /ext/dist/hook.js --claude-review');
+    expect(r.status).toBe(3);
+  });
+
+  test('the hook path can still be read from the command', () => {
+    expect(hookPathOf(command)).toBe('/ext/dist/hook.js');
   });
 });
 

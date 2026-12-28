@@ -30,6 +30,8 @@ export interface OverviewModel {
   groups: { folderKey: string; folderName: string; rows: OverviewRow[]; binaries: OverviewRow[] }[];
   /** Folders that have history. */
   history: { folderKey: string; folderName: string; prompt?: string; items: HistoryItem[] }[];
+  /** Names of the folders to report as off: with history or pending files, or every folder when all are off. */
+  off: string[];
 }
 
 /** What a folder's history is built from. */
@@ -40,6 +42,8 @@ export interface FolderHistory {
   running: boolean;
   /** Newest first. */
   entries: readonly HistoryEntry[];
+  /** Claude Reviewer is off here: Claude's changes are not tracked. */
+  off?: boolean;
 }
 
 /** Shortcut texts shown on the controls ('' hides the hint). */
@@ -105,7 +109,9 @@ export function buildOverviewModel(
       prompt: promptLine(f.entries, f.running),
       items: f.entries.map((e) => historyItem(e, f.running, now)),
     }));
-  return { running, fileCount, changeCount, binaryCount, hiddenBinaryCount, groups, history };
+  const allOff = folders.every((f) => f.off);
+  const off = folders.filter((f) => f.off && (allOff || f.entries.length > 0 || byFolder.has(f.folderKey))).map((f) => f.folderName);
+  return { running, fileCount, changeCount, binaryCount, hiddenBinaryCount, groups, history, off };
 }
 
 const esc = (s: string): string =>
@@ -183,6 +189,8 @@ body.vscode-light .pill.keep:hover:not([disabled]) { background: #388e3c; }
 .note { padding: 10px 14px; color: var(--vscode-descriptionForeground); }
 .loading { padding: 64px 16px; text-align: center; }
 .loading progress { width: min(320px, 80%); height: 6px; accent-color: var(--vscode-progressBar-background); }
+.off { margin: 16px 16px 0; padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border: 1px solid var(--vscode-editorWarning-foreground, var(--vscode-panel-border)); border-radius: 6px; }
+.off span { flex: 1 1 16em; overflow-wrap: anywhere; }
 .empty { padding: 48px 16px; text-align: center; opacity: .8; font-size: 1.1em; }
 .bar { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 9px; background: var(--vscode-editorWidget-background, #1f2933); border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); box-shadow: 0 4px 16px rgba(0,0,0,.35); }
 .bar .pos { min-width: 3.6em; text-align: center; font-variant-numeric: tabular-nums; }
@@ -303,7 +311,7 @@ function currentIndex() {
 }
 function send(el) {
   const d = el.dataset;
-  if (d.action !== 'open' && !el.closest('.binaries') && !el.closest('.history')) after = keysAfter(el);
+  if (d.action !== 'open' && !el.closest('.binaries') && !el.closest('.history') && !el.closest('.off')) after = keysAfter(el);
   vscode.postMessage({ type: d.action, folderKey: d.folder, relPath: d.path, hunkId: d.hunk, turnId: d.turn });
 }
 function act(type) {
@@ -552,9 +560,14 @@ export function renderOverviewParts(
     const line = prompts.get(folderKey);
     return line ? `<div class="promptline">${esc(line)}</div>` : '';
   };
+  const off =
+    model.off.length > 0
+      ? `<div class="off"><span role="status">${esc(`Claude Reviewer is off in ${model.off.join(', ')}. Claude's changes there are not tracked.`)}</span>` +
+        '<button class="pill keep" data-action="enable">Enable</button></div>'
+      : '';
   const pending =
     model.fileCount === 0
-      ? `<div class="empty">All changes reviewed.${
+      ? `<div class="empty">${off ? 'No pending changes.' : 'All changes reviewed.'}${
           model.hiddenBinaryCount > 0
             ? `<br>${plural(model.hiddenBinaryCount, 'hidden binary file')} still pending. Keep All / Undo All act on ${model.hiddenBinaryCount === 1 ? 'it' : 'them'}.`
             : ''
@@ -568,7 +581,7 @@ export function renderOverviewParts(
               renderBinaries(g, model.running, keys),
           )
           .join('');
-  const files = pending + model.history.map((h) => renderHistory(h, model.running, showFolders)).join('');
+  const files = off + pending + model.history.map((h) => renderHistory(h, model.running, showFolders)).join('');
   const k = (s: string) => (s ? ` title="${esc(s)}"` : '');
   const bar =
     model.changeCount === 0

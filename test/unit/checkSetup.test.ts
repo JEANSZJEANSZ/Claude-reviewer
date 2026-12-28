@@ -200,7 +200,7 @@ describe('programs are started by their full path', () => {
     await checkPrograms(run, false, (name) => path.join(tmp, name));
     expect(ran).toEqual([path.join(tmp, 'node'), path.join(tmp, 'git')]);
     ran.length = 0;
-    const { node, git } = await checkPrograms(run, false, () => undefined);
+    const { node, git } = await checkPrograms(run, false, () => undefined, 'win32');
     expect([ran, node.status, git.status]).toEqual([[], 'problem', 'problem']);
   });
   it('taskkill is the one of Windows', () => {

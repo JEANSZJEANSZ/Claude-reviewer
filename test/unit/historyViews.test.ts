@@ -132,6 +132,42 @@ describe('history in the tree', () => {
   });
 });
 
+describe('a folder where Claude Reviewer is off', () => {
+  let on: boolean;
+  const isOn = () => on;
+  beforeEach(() => void (on = false));
+
+  it('has a row in the tree above its history that turns it on, until it is on', () => {
+    entries = [past('t1')];
+    const t = new ReviewTreeProvider(set as never, feed as never, isOn);
+    const roots = t.getChildren();
+    expect(roots).toHaveLength(2);
+    expect(t.getTreeItem(roots[0])).toMatchObject({ label: 'Claude Reviewer is off', command: { command: 'claudeReview.enable' } });
+    expect(t.getTreeItem(roots[1])).toMatchObject({ label: 'History' });
+    on = true;
+    t.refresh();
+    expect(t.getChildren()).toHaveLength(1);
+  });
+
+  it('keeps the tree empty without changes and history: the welcome text has the button', () => {
+    expect(new ReviewTreeProvider(set as never, feed as never, isOn).getChildren()).toEqual([]);
+  });
+
+  it('is named in the Review tab, whose button runs Enable', () => {
+    entries = [past('t1')];
+    const panel = new OverviewPanel(set as never, feed as never, undefined, undefined, isOn);
+    panel.show();
+    expect(panel.html).toContain('Claude Reviewer is off in ws.');
+    expect(panel.html).not.toContain('All changes reviewed.');
+    panel.handle({ type: 'enable' });
+    expect(vs.executed).toEqual([['claudeReview.enable']]);
+    on = true;
+    panel.refresh();
+    expect(panel.html).toContain('All changes reviewed.');
+    expect(panel.html).not.toContain('Claude Reviewer is off');
+  });
+});
+
 describe('history in the Review tab', () => {
   const open = () => {
     const panel = new OverviewPanel(set as never, feed as never);

@@ -17,7 +17,7 @@
     "commit message"
   ],
   "icon": "media/icon.png",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "publisher": "JEANSZJEANSZ",
   "private": true,
   "license": "MIT",
@@ -285,7 +285,7 @@
       },
       {
         "view": "claudeReview.files",
-        "contents": "No pending Claude changes.\n[Enable for this Workspace](command:claudeReview.enable)",
+        "contents": "Claude Reviewer is off in this workspace. Claude's changes are not tracked.\n[Enable for this Workspace](command:claudeReview.enable)",
         "when": "!claudeReview.enabled"
       }
     ],

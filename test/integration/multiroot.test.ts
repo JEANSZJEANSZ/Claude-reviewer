@@ -52,7 +52,7 @@ suite('multi-root', () => {
       assert.deepStrictEqual((await Promise.all(roots.map(labels))).sort(), folders.map((f) => f.name).sort());
       for (const r of roots) {
         const kids = (await tree.getChildren(r)) ?? [];
-        assert.deepStrictEqual(await Promise.all(kids.map(labels)), ['a.txt']);
+        assert.deepStrictEqual(await Promise.all(kids.map(labels)), ['Claude Reviewer is off', 'a.txt']); // no hooks in these folders
       }
 
       // Live overview panel shows a header per folder.

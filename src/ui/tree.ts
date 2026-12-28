@@ -26,6 +26,7 @@ export function historyRefOf(el: string): HistoryRef | undefined {
   return parseHistoryElement(el);
 }
 
+const offId = (folderKey: string) => ['O', folderKey].join(SEP);
 const historyId = (folderKey: string) => ['G', folderKey].join(SEP);
 const binariesId = (folderKey: string) => ['B', folderKey].join(SEP);
 const rootId = (folderKey: string) => ['R', folderKey].join(SEP);
@@ -34,7 +35,7 @@ export const fileId = (folderKey: string, relPath: string) => ['F', folderKey, r
 
 interface Node {
   label: string;
-  kind: 'root' | 'dir' | 'file' | 'binaries' | 'history' | 'entry';
+  kind: 'root' | 'dir' | 'file' | 'binaries' | 'history' | 'entry' | 'off';
   uri: vscode.Uri;
   parent: string | undefined;
   children: string[];
@@ -78,8 +79,17 @@ export class ReviewTreeProvider implements vscode.TreeDataProvider<string>, vsco
   private roots: string[] = [];
   private readonly subs: { dispose(): void }[];
 
-  constructor(private readonly set: StoreSet, private readonly history: HistoryFeed) {
+  constructor(
+    private readonly set: StoreSet,
+    private readonly history: HistoryFeed,
+    private readonly isOn: (folder: vscode.WorkspaceFolder) => boolean = () => true,
+  ) {
     this.subs = [set.onDidChange(() => this.rebuild()), this.history.onDidChange(() => this.rebuild())];
+    this.rebuild();
+  }
+
+  /** Claude Reviewer was turned on or off in a folder. */
+  refresh(): void {
     this.rebuild();
   }
 
@@ -94,6 +104,15 @@ export class ReviewTreeProvider implements vscode.TreeDataProvider<string>, vsco
   getTreeItem(el: string): vscode.TreeItem {
     const n = this.nodes.get(el);
     if (!n) return new vscode.TreeItem('');
+    if (n.kind === 'off') {
+      const item = new vscode.TreeItem(n.label, vscode.TreeItemCollapsibleState.None);
+      item.id = el;
+      item.description = 'Click to turn it on';
+      item.iconPath = new vscode.ThemeIcon('warning');
+      item.tooltip = "Claude's changes in this folder are not tracked. Click to turn Claude Reviewer on.";
+      item.command = { command: 'claudeReview.enable', title: 'Enable for this Workspace' };
+      return item;
+    }
     if (n.kind === 'binaries') {
       const item = new vscode.TreeItem(n.label, vscode.TreeItemCollapsibleState.Collapsed);
       item.id = el;
@@ -162,6 +181,12 @@ export class ReviewTreeProvider implements vscode.TreeDataProvider<string>, vsco
         roots.push(parent);
       }
       const top = this.emit(nodes, folder, folderKey, trie, '', parent);
+      // Old history looks as if all is well, and hides the welcome text with the Enable button.
+      if (!this.isOn(folder)) {
+        const id = offId(folderKey);
+        nodes.set(id, { label: 'Claude Reviewer is off', kind: 'off', uri: folder.uri, parent, children: [] });
+        top.unshift(id);
+      }
       if (binaries.length > 0 && this.set.showBinaryFiles) {
         const gid = binariesId(folderKey);
         nodes.set(gid, { label: `Binary files (${binaries.length})`, kind: 'binaries', uri: folder.uri, parent, children: [] });

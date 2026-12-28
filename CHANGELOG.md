@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3
+
+- Fixed: when Claude Reviewer was off in a project that had history, nothing said so: the panel showed only the history, and
+  the Review tab said "All changes reviewed". Both now say that it is off and have a button to turn it on.
+- Fixed: on Linux and macOS every hook failed with "node: not found" when Node.js was not on the `PATH` of `/bin/sh`, so no
+  change was seen. The hooks now also look in the usual folders of nvm, fnm, asdf, mise, Volta and Homebrew, and in
+  `~/.local`. Projects that are already enabled get this when you open them.
+
 ## 1.0.2
 
 - Fixed: if you uninstalled the old Claude Review and reloaded the window before you installed Claude Reviewer, the next

@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { findProgram } from '../commitMsg/which';
 import { baselinePath, statePath, storageDirFor, storageRoot } from '../shared/paths';
-import { hookCommand, type HookEvent, hooksUpToDate, isEnabled, parseSettings } from './settings';
+import { FIND_NODE, hookCommand, type HookEvent, hooksUpToDate, isEnabled, parseSettings } from './settings';
 import { normPath, settingsFilePath } from './settingsFile';
 
 export type CheckStatus = 'ok' | 'problem' | 'info';
@@ -114,10 +114,12 @@ function reasonOf(text: string): string {
 }
 
 /** `node --version` and `git --version`. `remote`: VS Code runs this on another machine (Remote - SSH, a container). */
-export async function checkPrograms(run: Run, remote = false, find: Find = findProgram): Promise<{ node: Check; git: Check }> {
+export async function checkPrograms(run: Run, remote = false, find: Find = findProgram, platform: NodeJS.Platform = process.platform): Promise<{ node: Check; git: Check }> {
   const restart = remote ? 'run "Remote-SSH: Kill VS Code Server on Host" and connect again' : 'close VS Code completely and open it again';
   const version = async (name: string): Promise<RunOutcome> => {
     const file = find(name);
+    // The hooks look further than the PATH: say what they find.
+    if (!file && name === 'node' && platform !== 'win32') return run(`${FIND_NODE} "$n" --version`, [], { shell: true });
     return file ? run(file, ['--version']) : { code: undefined, stdout: '', stderr: '' };
   };
   const [node, git] = await Promise.all([version('node'), version('git')]);

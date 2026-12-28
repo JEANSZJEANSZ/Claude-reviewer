@@ -26,14 +26,29 @@ type Json = Record<string, any>;
  */
 export const LOADER = "var f=process.argv[1];require('fs').existsSync(f)&&(process.env.CLAUDE_REVIEW_LOADER='1',require(f))";
 
-export function hookCommand(hookJsPath: string, event: HookEvent): string {
-  return `node -e "${LOADER}" -- "${hookJsPath.replaceAll('\\', '/')}" ${MARKER} ${event}`;
+/**
+ * Shell code for Linux and macOS that sets $n to the Node.js to use. /bin/sh reads no profile, so a Node.js from a version
+ * manager or in the home folder is often not on its PATH: then the usual folders are tried, and the last match is used.
+ * When there is none, $n stays `node` and the shell reports that it was not found.
+ */
+export const FIND_NODE =
+  'n=node; command -v node >/dev/null 2>&1 || for d in "$HOME"/.nvm/versions/node/*/bin "$HOME"/.local/share/fnm/aliases/default/bin ' +
+  '"$HOME"/.asdf/shims "$HOME"/.local/share/mise/shims "$HOME"/.volta/bin /opt/homebrew/bin /usr/local/bin "$HOME"/.local/bin "$HOME"/.local/node/bin; ' +
+  'do if [ -x "$d/node" ]; then n="$d/node"; fi; done;';
+
+const nodeStart = (platform: NodeJS.Platform): string => (platform === 'win32' ? 'node -e ' : `${FIND_NODE} "$n" -e `);
+
+export function hookCommand(hookJsPath: string, event: HookEvent, platform: NodeJS.Platform = process.platform): string {
+  return `${nodeStart(platform)}"${LOADER}" -- "${hookJsPath.replaceAll('\\', '/')}" ${MARKER} ${event}`;
 }
 
-/** True when we have hook entries and every one of them goes through the loader (an install from before 0.6.0 does not). */
-export function hasTolerantCommand(settings: object): boolean {
+/**
+ * True when we have hook entries and every one of them goes through the loader (an install from before 0.6.0 does not) and,
+ * on Linux and macOS, looks for Node.js (one from before 1.0.3 does not).
+ */
+export function hasTolerantCommand(settings: object, platform: NodeJS.Platform = process.platform): boolean {
   const all = allCommands(settings);
-  return all.length > 0 && all.every((c) => c.startsWith('node -e '));
+  return all.length > 0 && all.every((c) => c.startsWith(nodeStart(platform)));
 }
 
 const MARKER_RE = /(^|\s)--claude-review(\s|$)/;

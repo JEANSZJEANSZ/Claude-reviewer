@@ -13,14 +13,14 @@ function deepFreeze<T>(o: T): T {
 
 describe('settings', () => {
   test('hookCommand uses forward slashes', () => {
-    expect(hookCommand('C:\\ext\\dist\\hook.js', 'Stop')).toBe(`node -e "${LOADER}" -- "C:/ext/dist/hook.js" --claude-review Stop`);
+    expect(hookCommand('C:\\ext\\dist\\hook.js', 'Stop', 'win32')).toBe(`node -e "${LOADER}" -- "C:/ext/dist/hook.js" --claude-review Stop`);
   });
   test('merge into empty settings adds 5 events', () => {
     const s = mergeHooks({}, P) as any;
     expect(Object.keys(s.hooks).sort()).toEqual(['PostToolUse', 'PostToolUseFailure', 'PreToolUse', 'Stop', 'UserPromptSubmit']);
     expect(s.hooks.PreToolUse[0].matcher).toBe('Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|mcp__.*');
     expect(s.hooks.UserPromptSubmit[0].matcher).toBeUndefined();
-    expect(s.hooks.Stop[0].hooks[0].command).toBe(`node -e "${LOADER}" -- "C:/ext/dist/hook.js" --claude-review Stop`);
+    expect(s.hooks.Stop[0].hooks[0].command).toBe(hookCommand(P, 'Stop'));
   });
   test('hasCurrentMatcher detects old installs and refreshes via merge', () => {
     const old = { hooks: { PreToolUse: [{ matcher: 'Write|Edit|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: 'node "C:/ext/dist/hook.js" --claude-review PreToolUse' }] }] } };
@@ -40,7 +40,7 @@ describe('settings', () => {
   test('install without PostToolUseFailure is stale; merge adds it with the tool matcher; removeHooks drops it', () => {
     const m = mergeHooks({}, P) as any;
     expect(m.hooks.PostToolUseFailure[0].matcher).toBe('Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|mcp__.*');
-    expect(m.hooks.PostToolUseFailure[0].hooks[0].command).toBe(`node -e "${LOADER}" -- "C:/ext/dist/hook.js" --claude-review PostToolUseFailure`);
+    expect(m.hooks.PostToolUseFailure[0].hooks[0].command).toBe(hookCommand(P, 'PostToolUseFailure'));
     const noFail = JSON.parse(JSON.stringify(m));
     delete noFail.hooks.PostToolUseFailure;
     expect(hasCurrentMatcher(noFail)).toBe(false);
@@ -162,10 +162,17 @@ describe('old and new command shapes', () => {
     n.hooks.Stop[0].hooks.push({ type: 'command', command: oldCmd });
     expect(hasTolerantCommand(n)).toBe(false);
   });
+  test('hasTolerantCommand: on Linux and macOS a command that does not look for Node.js is old', () => {
+    const one = (command: string) => ({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } });
+    const plain = one(hookCommand(P, 'Stop', 'win32'));
+    expect(hasTolerantCommand(plain, 'win32')).toBe(true);
+    expect(hasTolerantCommand(plain, 'linux')).toBe(false);
+    expect(hasTolerantCommand(one(hookCommand(P, 'Stop', 'linux')), 'linux')).toBe(true);
+  });
   test('merge over an old install replaces it and keeps other hooks', () => {
     const withMine = { hooks: { Stop: [{ hooks: [{ type: 'command', command: oldCmd }, { type: 'command', command: 'echo mine' }] }] } };
     const n = mergeHooks(withMine, P) as any;
-    expect(allCommands(n).every((c) => c.startsWith('node -e '))).toBe(true);
+    expect(hasTolerantCommand(n)).toBe(true);
     expect(JSON.stringify(n)).toContain('echo mine');
   });
 });

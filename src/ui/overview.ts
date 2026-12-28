@@ -61,6 +61,7 @@ export class OverviewPanel implements vscode.Disposable {
     private readonly history: HistoryFeed,
     private readonly keys?: OverviewKeys,
     private readonly log: (line: string) => void = () => undefined,
+    private readonly isOn: (folder: vscode.WorkspaceFolder) => boolean = () => true,
   ) {
     this.subs = [
       set.onDidChange(() => this.refresh()),
@@ -157,6 +158,10 @@ export class OverviewPanel implements vscode.Disposable {
       }
       return;
     }
+    if (m.type === 'enable') {
+      void vscode.commands.executeCommand('claudeReview.enable');
+      return;
+    }
     const historyCommand = HISTORY_COMMANDS.get(m.type);
     if (historyCommand) {
       if (typeof m.folderKey !== 'string' || typeof m.turnId !== 'string') return;
@@ -217,12 +222,14 @@ export class OverviewPanel implements vscode.Disposable {
         folderName: f.name,
         running: this.set.storeFor(f)?.running ?? false,
         entries: this.history.entries(f),
+        off: !this.isOn(f),
       })),
     );
     return { model, sources, missing: this.attachHighlights(model, sources) };
   }
 
-  private refresh(): void {
+  /** Draw the open tab again; also called when Claude Reviewer was turned on or off in a folder. */
+  refresh(): void {
     const panel = this.panel;
     if (!panel) return;
     const { model, sources, missing } = this.build();

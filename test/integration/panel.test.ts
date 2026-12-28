@@ -59,6 +59,7 @@ async function simulateClaude(opts: {
   }
 }
 
+/** The rows of the panel, without the one that says Claude Reviewer is off: these tests write no hooks. */
 async function treeLabels(): Promise<string[]> {
   const tree = (await testApi()).tree as vscode.TreeDataProvider<string>;
   const out: string[] = [];
@@ -66,6 +67,7 @@ async function treeLabels(): Promise<string[]> {
     for (const child of (await tree.getChildren(el)) ?? []) {
       const item = await tree.getTreeItem(child);
       const label = typeof item.label === 'string' ? item.label : item.label?.label;
+      if (label === 'Claude Reviewer is off') continue;
       out.push(label ?? '');
       await walk(child);
     }
@@ -122,6 +124,16 @@ suite('review panel', () => {
     assert.strictEqual((await decorationFor('new.txt'))?.badge, 'A');
     assert.strictEqual((await decorationFor('a.txt'))?.badge, 'M');
     assert.strictEqual((await decorationFor('README.md'))?.badge, undefined);
+  });
+
+  test('pending files of a folder without hooks come with a row that turns Claude Reviewer on', async () => {
+    assert.ok(!fs.existsSync(path.join(wsDir(), '.claude', 'settings.local.json')), 'no hooks here');
+    await simulateClaude({ modify: 'a.txt' });
+    await waitFor(async () => (await treeLabels()).length === 1);
+    const tree = (await testApi()).tree as vscode.TreeDataProvider<string>;
+    const first = await tree.getTreeItem(((await tree.getChildren()) ?? [])[0]);
+    assert.strictEqual(first.label, 'Claude Reviewer is off');
+    assert.strictEqual(first.command?.command, 'claudeReview.enable');
   });
 
   test('acceptAll clears the tree and keeps file contents', async () => {
